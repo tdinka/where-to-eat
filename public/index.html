@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Where to Eat</title>
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c1313" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..800&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Where to Eat</h1>
+    <button id="locBtn" class="pill" type="button" aria-label="Set location"></button>
+  </header>
+
+  <main>
+    <form id="addForm" class="add" autocomplete="off">
+      <textarea id="addInput" rows="1" placeholder="Paste a link or type a name…" aria-label="Add a restaurant"></textarea>
+      <button id="addBtn" type="submit">Save</button>
+    </form>
+    <div id="jobs" class="jobs" aria-live="polite"></div>
+
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="want">To try <span id="nWant"></span></button>
+      <button role="tab" data-tab="been">Go back <span id="nBeen"></span></button>
+      <button role="tab" data-tab="suggested">Discover <span id="nSug"></span></button>
+    </nav>
+
+    <div class="controls">
+      <label class="select">
+        <span class="sr">Sort</span>
+        <select id="sort">
+          <option value="best">Best match</option>
+          <option value="tonight">Easy tonight</option>
+          <option value="near">Nearest</option>
+          <option value="cheap">Price: low to high</option>
+          <option value="plan">Hardest to book</option>
+          <option value="new">Recently added</option>
+        </select>
+      </label>
+      <div class="chips" id="priceChips" role="group" aria-label="Filter by price">
+        <button type="button" data-p="1">$</button>
+        <button type="button" data-p="2">$$</button>
+        <button type="button" data-p="3">$$$</button>
+        <button type="button" data-p="4">$$$$</button>
+      </div>
+      <input id="search" type="search" placeholder="Filter…" aria-label="Filter list">
+    </div>
+
+    <div id="discoverBar" class="discover" hidden></div>
+    <ol id="list" class="list"></ol>
+    <div id="empty" class="empty" hidden></div>
+  </main>
+
+  <dialog id="detail" class="sheet"></dialog>
+  <dialog id="settings" class="sheet"></dialog>
+  <dialog id="signin" class="sheet"></dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
