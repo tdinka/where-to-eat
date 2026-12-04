@@ -35,15 +35,6 @@ app.post('/api/auth/verify', (req, res) => {
 });
 app.post('/api/auth/signout', (req, res) => { auth.signOut(req, res); res.json({ ok: true }); });
 
-// One-off: load a backup into someone's list. Only works while IMPORT_TOKEN is set.
-app.post('/api/admin/import', (req, res) => {
-  const token = process.env.IMPORT_TOKEN;
-  const email = auth.normEmail(req.body?.email);
-  if (!token || token.length < 24 || req.get('authorization') !== `Bearer ${token}`) return res.status(404).json({ error: 'Not found' });
-  if (!email) return res.status(400).json({ error: 'email required' });
-  res.json({ added: db.importData(email, req.body.data) });
-});
-
 // --- Who is asking -----------------------------------------------------------
 // Everything below is scoped by req.userId: the signed-in email, or the single
 // local user "me" when sign-in is off (your own computer).
@@ -127,6 +118,11 @@ api.get('/jobs/:id', (req, res) => {
 api.get('/export', (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="where-to-eat-backup-${new Date().toISOString().slice(0, 10)}.json"`);
   res.json(db.exportData(req.userId));
+});
+
+api.post('/import', (req, res) => {
+  if (!Array.isArray(req.body?.restaurants)) return res.status(400).json({ error: 'That file isn\'t a Where to Eat backup.' });
+  res.json({ added: db.importData(req.userId, req.body) });
 });
 
 api.patch('/restaurants/:id', (req, res) => {

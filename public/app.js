@@ -333,9 +333,21 @@ function openSettings() {
       h('p', { class: 'hint', style: 'margin-top:8px' }, 'Phone: in Instagram or your browser tap Share → Copy link, then paste it into the box at the top. On Android, install this app (browser menu → Add to Home screen) and “Where to Eat” appears in the share menu.'),
       h('p', { class: 'hint' }, 'Computer: bookmark this as a button to save the page you\'re on — ', h('code', {}, bookmarklet))),
     h('p', { class: 'hint' }, state.ai ? 'AI research is on: links are read for you, and price, booking difficulty and buzz are looked up on the web.' : 'AI research is off. Add ANTHROPIC_API_KEY to the .env file and restart to have links read and prices, booking difficulty and trends looked up automatically.'),
-    state.email ? h('p', { class: 'hint' }, `Signed in as ${state.email}. `,
+    h('p', { class: 'hint' },
+      state.email ? `Signed in as ${state.email}. ` : null,
       h('a', { href: '/api/export', class: 'textlink' }, 'Download a backup'), ' · ',
-      h('a', { href: '#', class: 'textlink', onclick: async (e) => { e.preventDefault(); await api('/auth/signout', { method: 'POST', body: {} }); location.reload(); } }, 'Sign out')) : null,
+      h('label', { class: 'textlink', style: 'cursor:pointer' }, 'Restore from a backup',
+        h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          try {
+            const { added } = await api('/import', { method: 'POST', body: JSON.parse(await file.text()) });
+            dlg.close(); await load();
+            notice(added ? `Added ${added} place${added === 1 ? '' : 's'} from your backup.` : 'Everything in that backup is already on your list.');
+          } catch (ex) { err.textContent = ex instanceof SyntaxError ? 'That file isn\'t a Where to Eat backup.' : ex.message; }
+        } })),
+      state.email ? ' · ' : null,
+      state.email ? h('a', { href: '#', class: 'textlink', onclick: async (e) => { e.preventDefault(); await api('/auth/signout', { method: 'POST', body: {} }); location.reload(); } }, 'Sign out') : null),
     h('div', { class: 'foot' }, h('span', {}), h('button', { class: 'btn', type: 'submit' }, 'Save')),
   ));
   dlg.showModal();

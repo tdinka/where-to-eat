@@ -77,7 +77,8 @@ Runs on Railway from this GitHub repo; pushing to `main` deploys.
   `SESSION_SECRET` is set; on your own computer it stays off.
 - Variables on the Railway service: `SESSION_SECRET`, `ALLOWED_EMAILS`,
   `WTE_DB`, `RESEND_API_KEY`, `EMAIL_FROM`, and optionally `ANTHROPIC_API_KEY`.
-- Settings → "Download a backup" saves your list as a file.
+- Settings → "Download a backup" saves your list as a file; "Restore from a
+  backup" adds its places to whichever account you're signed in to.
 
 ## Opening it to other people
 
