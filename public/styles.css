@@ -147,6 +147,18 @@ h1 { font: 800 1.55rem/1.1 var(--sans); letter-spacing: -0.035em; margin: 0; whi
 .actions .primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
 .actions .primary:hover { opacity: .88; border-color: var(--brand); }
 
+/* Loading placeholders for details still being researched */
+.skel {
+  display: inline-block; height: .8em; border-radius: 999px; vertical-align: middle;
+  background: linear-gradient(90deg, var(--surface) 25%, var(--line) 50%, var(--surface) 75%) 0 0 / 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.skel.line { display: block; height: .75em; margin-top: 9px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.score.pending { color: var(--faint); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .skel, .score.pending { animation: none; } }
+
 .empty { text-align: center; color: var(--muted); padding: 60px 12px; }
 .empty h3 { color: var(--ink); font: 700 1.25rem var(--sans); letter-spacing: -0.02em; margin: 0 0 6px; }
 .empty p { margin: 4px auto; max-width: 40ch; font-size: .92rem; }

@@ -158,8 +158,9 @@ function render() {
 
 // Scores are computed 0–100 and shown out of 10, in a ring coloured by tier.
 const s10 = (t) => (t / 10).toFixed(1);
-const scoreRing = (t) => h('div', {
-  class: `score ${t >= 70 ? 's-hi' : t >= 45 ? 's-mid' : 's-lo'}`, title: 'Match score out of 10', role: 'img', 'aria-label': `Match score ${s10(t)} out of 10`,
+const skel = (width, cls = '') => h('span', { class: `skel ${cls}`, 'aria-hidden': 'true', style: `width:${typeof width === 'number' ? `${width}px` : width}` });
+const scoreRing = (t, pending) => h('div', {
+  class: `score ${pending ? 'pending' : t >= 70 ? 's-hi' : t >= 45 ? 's-mid' : 's-lo'}`, title: 'Match score out of 10', role: 'img', 'aria-label': `Match score ${s10(t)} out of 10`,
 }, s10(t));
 
 function card(r, i) {
@@ -171,7 +172,11 @@ function card(r, i) {
     d && h('span', { class: 'tag' }, d),
     r.demand && h('span', { class: `tag ${demandClass(r.demand)}` }, DEMAND[r.demand]),
     r.price_note && h('span', { class: 'tag' }, r.price_note),
-    !r.price_level && !r.demand && !r.enriched_at && h('span', { class: 'tag dim' }, 'Details not looked up yet'),
+    !r.researching && !r.price_level && !r.demand && !r.enriched_at && h('span', { class: 'tag dim' }, 'Details not looked up yet'),
+    // Placeholders for what the background research is still fetching.
+    r.researching && h('span', { class: 'sr' }, 'Looking up details'),
+    r.researching && !r.demand && skel(88),
+    r.researching && !r.price_note && skel(64),
   ];
   const actions = r.status === 'suggested'
     ? [h('button', { class: 'primary', type: 'button', onclick: (e) => quick(e, r, { status: 'want' }) }, 'Save to my list'),
@@ -184,10 +189,10 @@ function card(r, i) {
   return h('li', { class: 'card', tabindex: '0', onclick: () => openDetail(r.id), onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openDetail(r.id); } },
     h('div', { class: 'main' },
       h('h2', {}, h('span', { class: 'rank' }, `${i + 1}.`), ' ', r.name),
-      h('div', { class: 'sub' }, [price(r.price_level), r.cuisine, r.neighborhood || r.city].filter(Boolean).join(' | ') || 'Tap to add details'),
+      h('div', { class: 'sub' }, [price(r.price_level), r.cuisine, r.neighborhood || r.city].filter(Boolean).join(' | ') || (r.researching ? 'Looking up details…' : 'Tap to add details')),
       h('div', { class: 'facts' }, facts),
-      blurb && h('div', { class: 'blurb' }, blurb)),
-    scoreRing(r._s.total),
+      blurb ? h('div', { class: 'blurb' }, blurb) : r.researching && skel('82%', 'line')),
+    scoreRing(r._s.total, r.researching),
     h('div', { class: 'actions' }, actions),
   );
 }
@@ -258,7 +263,8 @@ function openDetail(id) {
     h('div', { class: 'actions', style: 'margin:0' },
       link(reserveUrl(r), r.booking_platform && r.booking_url ? `Reserve on ${r.booking_platform}` : 'Find a reservation', 'primary'),
       link(openTableUrl(r), 'OpenTable'), link(mapUrl(r), 'Map'), r.website && link(r.website, 'Website')),
-    info.length ? h('div', { class: 'info' }, info) : null,
+    r.researching ? h('div', { class: 'info' }, h('div', { class: 'hint' }, 'Looking up price, booking and buzz…'), skel('90%', 'line'), skel('70%', 'line'), skel('80%', 'line'))
+      : info.length ? h('div', { class: 'info' }, info) : null,
     field('List', seg('status', [['want', 'To try'], ['been', 'Been there']], r.status === 'been' ? 'been' : 'want', (v) => { draft.status = v; drawVisit(); })),
     visitBox,
     field('Your notes', h('textarea', { placeholder: 'What to order, who recommended it, who to take…', oninput: (e) => { draft.notes = e.target.value; } }, r.notes || '')),
@@ -432,10 +438,17 @@ function ingest(input) {
 }
 
 // ---------- wiring -----------------------------------------------------------
+let lastSeen = '';
+let researchTimer;
 async function load() {
   const data = await api('/state');
   Object.assign(state, { settings: data.settings, restaurants: data.restaurants, ai: data.ai, email: data.email });
-  render();
+  // Skip the redraw when nothing changed, so background checks don't make the list flicker.
+  const seen = JSON.stringify([data.settings, data.restaurants, data.ai]);
+  if (seen !== lastSeen) { lastSeen = seen; render(); }
+  // While details are still being researched, check back every few seconds.
+  clearTimeout(researchTimer);
+  if (data.restaurants.some((r) => r.researching)) researchTimer = setTimeout(() => load().catch(() => {}), 2500);
   return data;
 }
 

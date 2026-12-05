@@ -66,7 +66,7 @@ const api = express.Router();
 api.get('/state', (req, res) => {
   res.json({
     settings: db.getSettings(req.userId),
-    restaurants: db.listRestaurants(req.userId),
+    restaurants: db.listRestaurants(req.userId).map((r) => (work.researching.has(r.id) ? { ...r, researching: true } : r)),
     ai: ai.aiEnabled(),
     email: auth.authOn() ? req.userId : null,
     jobs: [...jobs.values()].filter((j) => j.userId === req.userId && j.status === 'running').map(publicJob),
