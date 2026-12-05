@@ -24,7 +24,10 @@ app.use(express.json({ limit: '2mb' }));
 app.get('/healthz', (_req, res) => res.json({ ok: true }));
 
 // --- Sign-in -----------------------------------------------------------------
-app.get('/api/session', (req, res) => res.json({ auth: auth.authOn(), email: auth.sessionEmail(req) }));
+app.get('/api/session', (req, res) => {
+  const id = auth.sessionEmail(req);
+  res.json({ auth: auth.authOn(), email: auth.isGuest(id) ? null : id, guest: auth.isGuest(id), guestAccess: auth.guestOn() });
+});
 app.post('/api/auth/request-code', async (req, res) => {
   const out = await auth.requestCode(req);
   res.status(out.status).json(out.error ? { error: out.error } : { ok: true });
@@ -33,6 +36,47 @@ app.post('/api/auth/verify', (req, res) => {
   const out = auth.verifyCode(req, res);
   res.status(out.status).json(out.error ? { error: out.error } : { ok: true, email: out.email });
 });
+
+// Guest access: a private copy of the owner's list, set to GUEST_LOCATION, cleared after a week.
+let guestSpot; // GUEST_LOCATION looked up on the map once
+async function guestSettings() {
+  const label = (process.env.GUEST_LOCATION || '').trim();
+  if (!guestSpot) {
+    try { const hit = await geo.geocodePlace(label); if (hit) guestSpot = { lat: hit.lat, lng: hit.lng }; } catch { /* guests can set it themselves */ }
+  }
+  return guestSpot ? { locationLabel: label, ...guestSpot } : {};
+}
+app.post('/api/auth/guest', async (req, res) => {
+  const out = auth.startGuest(req, res);
+  if (out.error) return res.status(out.status).json({ error: out.error });
+  db.ensureUser(out.id);
+  const owner = auth.ownerEmail();
+  db.saveSettings(out.id, await guestSettings());
+  if (owner) db.copyListForGuest(owner, out.id);
+  res.json({ ok: true });
+});
+const sweepGuests = () => { try { db.clearOldGuests(); } catch (err) { console.error('[guests]', err.message); } };
+sweepGuests();
+setInterval(sweepGuests, 6 * 60 * 60 * 1000).unref();
+
+// Guests use the owner's AI key, so they get a small allowance.
+const GUEST_LOOKUPS = 5;        // per guest
+const GUEST_LOOKUPS_DAY = 40;   // all guests together, per day
+const GUEST_PLACES = 60;        // most places on one guest list
+const guestUse = new Map();
+let guestDay = { day: '', n: 0 };
+function guestLimit(req, res, next) {
+  if (!req.guest) return next();
+  const day = new Date().toISOString().slice(0, 10);
+  if (guestDay.day !== day) { guestDay = { day, n: 0 }; guestUse.clear(); }
+  const used = guestUse.get(req.userId) || 0;
+  if (used >= GUEST_LOOKUPS) return res.status(429).json({ error: `Guest access includes ${GUEST_LOOKUPS} lookups a day, and you've used them. Everything already on the list still works.` });
+  if (guestDay.n >= GUEST_LOOKUPS_DAY) return res.status(429).json({ error: 'Guest lookups are used up for today. Everything already on the list still works.' });
+  if (db.countRestaurants(req.userId) >= GUEST_PLACES) return res.status(429).json({ error: 'This guest list is full. Remove a place to add another.' });
+  guestUse.set(req.userId, used + 1); guestDay.n += 1;
+  next();
+}
+
 app.post('/api/auth/signout', (req, res) => { auth.signOut(req, res); res.json({ ok: true }); });
 
 // --- Who is asking -----------------------------------------------------------
@@ -41,6 +85,7 @@ app.post('/api/auth/signout', (req, res) => { auth.signOut(req, res); res.json({
 app.use('/api', (req, res, next) => {
   req.userId = auth.authOn() ? auth.sessionEmail(req) : 'me';
   if (!req.userId) return res.status(401).json({ error: 'Please sign in.' });
+  req.guest = auth.isGuest(req.userId);
   db.ensureUser(req.userId);
   next();
 });
@@ -68,7 +113,8 @@ api.get('/state', (req, res) => {
     settings: db.getSettings(req.userId),
     restaurants: db.listRestaurants(req.userId).map((r) => (work.researching.has(r.id) ? { ...r, researching: true } : r)),
     ai: ai.aiEnabled(),
-    email: auth.authOn() ? req.userId : null,
+    email: auth.authOn() && !req.guest ? req.userId : null,
+    guest: req.guest,
     jobs: [...jobs.values()].filter((j) => j.userId === req.userId && j.status === 'running').map(publicJob),
   });
 });
@@ -90,19 +136,19 @@ api.put('/settings', async (req, res) => {
   res.json({ settings: db.saveSettings(req.userId, patch) });
 });
 
-api.post('/ingest', (req, res) => {
+api.post('/ingest', guestLimit, (req, res) => {
   const input = String(req.body?.input || '').trim().slice(0, 8000);
   if (!input) return res.status(400).json({ error: 'Paste a link, a caption, or a restaurant name.' });
-  const job = startJob(req.userId, 'Adding…', (progress) => work.ingest(req.userId, input, progress));
+  const job = startJob(req.userId, 'Adding…', (progress) => work.ingest(req.userId, input, progress, req.guest ? { maxPlaces: 3 } : {}));
   res.status(202).json({ job: publicJob(job) });
 });
 
-api.post('/discover', (req, res) => {
+api.post('/discover', guestLimit, (req, res) => {
   const job = startJob(req.userId, 'Scouting trends…', (progress) => work.discover(req.userId, progress));
   res.status(202).json({ job: publicJob(job) });
 });
 
-api.post('/restaurants/:id/enrich', (req, res) => {
+api.post('/restaurants/:id/enrich', guestLimit, (req, res) => {
   const id = Number(req.params.id);
   if (!db.getRestaurant(req.userId, id)) return res.status(404).json({ error: 'Not found' });
   const job = startJob(req.userId, 'Refreshing…', (progress) => work.enrich(req.userId, id, progress));
@@ -121,6 +167,7 @@ api.get('/export', (req, res) => {
 });
 
 api.post('/import', (req, res) => {
+  if (req.guest) return res.status(403).json({ error: 'Restoring a backup needs an account.' });
   if (!Array.isArray(req.body?.restaurants)) return res.status(400).json({ error: 'That file isn\'t a Where to Eat backup.' });
   res.json({ added: db.importData(req.userId, req.body) });
 });

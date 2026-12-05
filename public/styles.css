@@ -200,6 +200,8 @@ h1 { font: 800 1.55rem/1.1 var(--sans); letter-spacing: -0.035em; margin: 0; whi
 .foot > div { display: flex; gap: 6px; align-items: center; }
 .hint { font-size: .82rem; color: var(--muted); margin: 0; line-height: 1.5; font-weight: 400; }
 .hint code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-size: .88em; overflow-wrap: anywhere; }
+/* Guest mode notice */
+.guestbar { margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: var(--surface); color: var(--muted); font-size: .84rem; line-height: 1.45; }
 .textlink { color: var(--brand); font-weight: 600; text-decoration: none; } .textlink:hover { text-decoration: underline; }
 #signin::backdrop { background: var(--bg); }
 .err { color: var(--hot); font-size: .86rem; margin: 0; }

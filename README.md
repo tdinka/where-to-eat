@@ -84,6 +84,14 @@ Runs on Railway from this GitHub repo; pushing to `main` deploys.
 
 Each signed-in email already gets its own separate list.
 
+**Guest access.** Set `GUEST_LOCATION` (a zip code or place) and the sign-in
+screen gains a "Try it as a guest" button; a link ending in `/?guest` goes
+straight in. Each guest gets a private copy of the owner's list (the first
+`ALLOWED_EMAILS` address): the facts about each place only, never notes,
+ratings, visit dates or saved links. Guests get 5 AI lookups a day (40 across
+all guests), can't restore backups, and their copy is deleted after a week.
+Remove the variable to turn guest access off.
+
 - Add addresses to `ALLOWED_EMAILS` (comma-separated), or set it to `*` to let
   anyone sign up.
 - Before real traffic: add per-user limits on `/api/ingest` and

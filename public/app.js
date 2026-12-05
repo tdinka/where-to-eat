@@ -33,7 +33,7 @@ const api = async (path, opts = {}) => {
   return json;
 };
 
-const state = { settings: {}, restaurants: [], ai: false, email: null };
+const state = { settings: {}, restaurants: [], ai: false, email: null, guest: false };
 const ui = { tab: 'want', sort: 'best', prices: new Set(), q: '' };
 try { Object.assign(ui, JSON.parse(localStorage.getItem('wte-ui') || '{}'), { prices: new Set(), q: '' }); } catch { /* fresh start */ }
 const saveUi = () => { try { localStorage.setItem('wte-ui', JSON.stringify({ tab: ui.tab, sort: ui.sort })); } catch { /* private mode */ } };
@@ -122,6 +122,12 @@ function render() {
   const loc = $('locBtn');
   loc.textContent = s.locationLabel || 'Set your location';
   loc.classList.toggle('unset', !s.locationLabel);
+  const gb = $('guestBar');
+  gb.hidden = !state.guest;
+  if (state.guest && !gb.firstChild) {
+    gb.append('You\'re trying a guest copy: change anything, it\'s yours alone and is cleared after a week. ',
+      h('a', { href: '#', class: 'textlink', onclick: (e) => { e.preventDefault(); openSignIn(); } }, 'Sign in'));
+  }
 
   const count = (st) => state.restaurants.filter((r) => r.status === st).length;
   $('nWant').textContent = count('want') || '';
@@ -339,8 +345,9 @@ function openSettings() {
     h('p', { class: 'hint' }, state.ai ? 'AI research is on: links are read for you, and price, booking difficulty and buzz are looked up on the web.' : 'AI research is off. Add ANTHROPIC_API_KEY to the .env file and restart to have links read and prices, booking difficulty and trends looked up automatically.'),
     h('p', { class: 'hint' },
       state.email ? `Signed in as ${state.email}. ` : null,
-      h('a', { href: '/api/export', class: 'textlink' }, 'Download a backup'), ' · ',
-      h('label', { class: 'textlink', style: 'cursor:pointer' }, 'Restore from a backup',
+      state.guest ? 'You\'re using a guest copy. It\'s cleared after a week. ' : null,
+      h('a', { href: '/api/export', class: 'textlink' }, 'Download a backup'), state.guest ? null : ' · ',
+      state.guest ? null : h('label', { class: 'textlink', style: 'cursor:pointer' }, 'Restore from a backup',
         h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: async (e) => {
           const file = e.target.files[0];
           if (!file) return;
@@ -350,8 +357,10 @@ function openSettings() {
             notice(added ? `Added ${added} place${added === 1 ? '' : 's'} from your backup.` : 'Everything in that backup is already on your list.');
           } catch (ex) { err.textContent = ex instanceof SyntaxError ? 'That file isn\'t a Where to Eat backup.' : ex.message; }
         } })),
-      state.email ? ' · ' : null,
-      state.email ? h('a', { href: '#', class: 'textlink', onclick: async (e) => { e.preventDefault(); await api('/auth/signout', { method: 'POST', body: {} }); location.reload(); } }, 'Sign out') : null),
+      state.email || state.guest ? ' · ' : null,
+      state.guest ? h('a', { href: '#', class: 'textlink', onclick: (e) => { e.preventDefault(); openSignIn(); } }, 'Sign in') : null,
+      state.guest ? ' · ' : null,
+      state.email || state.guest ? h('a', { href: '#', class: 'textlink', onclick: async (e) => { e.preventDefault(); await api('/auth/signout', { method: 'POST', body: {} }); location.reload(); } }, state.guest ? 'Leave guest mode' : 'Sign out') : null),
     h('div', { class: 'foot' }, h('span', {}), h('button', { class: 'btn', type: 'submit' }, 'Save')),
   ));
   dlg.showModal();
@@ -363,7 +372,13 @@ function openSignIn() {
   if (dlg.open) return;
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
   let email = '';
+  let guestAccess = false;
   const err = h('p', { class: 'err' });
+  const startGuest = async (e) => {
+    e.target.disabled = true; err.textContent = '';
+    try { await api('/auth/guest', { method: 'POST', body: {} }); location.replace('/'); }
+    catch (ex) { err.textContent = ex.message; e.target.disabled = false; }
+  };
   const step = (body, onsubmit) => dlg.replaceChildren(h('form', { method: 'dialog', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
     const btn = e.target.querySelector('button[type=submit]');
@@ -389,12 +404,18 @@ function openSignIn() {
       h('header', {}, h('h2', {}, 'Sign in to Where to Eat')),
       h('p', { class: 'hint' }, 'Enter your email and we\'ll send you a code. No password needed.'),
       field('Email', box),
-      h('div', { class: 'foot' }, h('span', {}), h('button', { class: 'btn', type: 'submit' }, 'Email me a code')),
+      h('div', { class: 'foot' },
+        state.guest ? h('button', { class: 'btn ghost', type: 'button', onclick: () => dlg.close() }, 'Back to the guest list')
+          : guestAccess ? h('button', { class: 'btn ghost', type: 'button', onclick: startGuest }, 'Try it as a guest') : h('span', {}),
+        h('button', { class: 'btn', type: 'submit' }, 'Email me a code')),
+      guestAccess && !state.guest ? h('p', { class: 'hint' }, 'No account needed as a guest: you get a sample list to play with, cleared after a week.') : null,
     ], async () => { email = box.value.trim(); await api('/auth/request-code', { method: 'POST', body: { email } }); askCode(); });
     box.focus();
   };
   dlg.showModal();
   askEmail();
+  // Offer guest access when the site has it turned on.
+  if (!state.guest) api('/session').then((s) => { if (s.guestAccess && dlg.open && !email) { guestAccess = true; email = dlg.querySelector('input')?.value || ''; askEmail(); } }).catch(() => {});
 }
 $('signin').addEventListener('cancel', (e) => e.preventDefault());
 
@@ -440,9 +461,9 @@ let lastSeen = '';
 let researchTimer;
 async function load() {
   const data = await api('/state');
-  Object.assign(state, { settings: data.settings, restaurants: data.restaurants, ai: data.ai, email: data.email });
+  Object.assign(state, { settings: data.settings, restaurants: data.restaurants, ai: data.ai, email: data.email, guest: Boolean(data.guest) });
   // Skip the redraw when nothing changed, so background checks don't make the list flicker.
-  const seen = JSON.stringify([data.settings, data.restaurants, data.ai]);
+  const seen = JSON.stringify([data.settings, data.restaurants, data.ai, data.guest]);
   if (seen !== lastSeen) { lastSeen = seen; render(); }
   // While details are still being researched, check back every few seconds.
   clearTimeout(researchTimer);
@@ -471,6 +492,12 @@ document.querySelectorAll('#priceChips button').forEach((b) => b.addEventListene
 }));
 document.querySelectorAll('dialog:not(#signin)').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
 
+// A link ending in ?guest drops visitors straight into guest mode.
+if (new URLSearchParams(location.search).has('guest')) {
+  const s = await api('/session').catch(() => ({}));
+  if (s.guestAccess && !s.email && !s.guest) await api('/auth/guest', { method: 'POST', body: {} }).catch(() => {});
+  history.replaceState(null, '', '/');
+}
 const first = await load().catch(() => null);
 if (first) boot(first);
 
