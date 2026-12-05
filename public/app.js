@@ -185,13 +185,11 @@ function card(r, i) {
     : [link(reserveUrl(r), r.booking_platform && r.booking_url ? `Reserve on ${r.booking_platform}` : 'Reserve', 'primary'),
        link(mapUrl(r), 'Map'),
        r.status === 'want' && h('button', { type: 'button', onclick: (e) => quick(e, r, { status: 'been' }, true) }, 'Been there')];
-  const blurb = r.status === 'suggested' ? (r.buzz_note || r.summary) : (r.reservation_note && r.demand >= 3 ? r.reservation_note : r.summary || r.notes);
   return h('li', { class: 'card', tabindex: '0', onclick: () => openDetail(r.id), onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openDetail(r.id); } },
     h('div', { class: 'main' },
       h('h2', {}, h('span', { class: 'rank' }, `${i + 1}.`), ' ', r.name),
       h('div', { class: 'sub' }, [price(r.price_level), r.cuisine, r.neighborhood || r.city].filter(Boolean).join(' | ') || (r.researching ? 'Looking up details…' : 'Tap to add details')),
-      h('div', { class: 'facts' }, facts),
-      blurb ? h('div', { class: 'blurb' }, blurb) : r.researching && skel('82%', 'line')),
+      h('div', { class: 'facts' }, facts)),
     scoreRing(r._s.total, r.researching),
     h('div', { class: 'actions' }, actions),
   );

@@ -136,7 +136,6 @@ h1 { font: 800 1.55rem/1.1 var(--sans); letter-spacing: -0.035em; margin: 0; whi
 .tag.buzz, .tag.keen { background: var(--tint); color: var(--brand); border-radius: 999px; padding: 2px 9px; font-weight: 700; font-size: .76rem; }
 .tag.stars { color: var(--brand); letter-spacing: .05em; }
 .tag.dim { color: var(--faint); font-weight: 400; }
-.blurb { font-size: .87rem; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
 .actions { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
 .actions a, .actions button {
