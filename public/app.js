@@ -171,7 +171,7 @@ function card(r, i) {
     r.buzz >= 70 && h('span', { class: 'tag buzz' }, 'Trending'),
     d && h('span', { class: 'tag' }, d),
     r.demand && h('span', { class: `tag ${demandClass(r.demand)}` }, DEMAND[r.demand]),
-    r.price_note && h('span', { class: 'tag' }, r.price_note),
+    r.price_note && h('span', { class: 'tag note', title: r.price_note }, r.price_note),
     !r.researching && !r.price_level && !r.demand && !r.enriched_at && h('span', { class: 'tag dim' }, 'Details not looked up yet'),
     // Placeholders for what the background research is still fetching.
     r.researching && h('span', { class: 'sr' }, 'Looking up details'),

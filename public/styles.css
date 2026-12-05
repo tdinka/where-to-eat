@@ -135,6 +135,8 @@ h1 { font: 800 1.55rem/1.1 var(--sans); letter-spacing: -0.035em; margin: 0; whi
 .tag.d-mid::before { background: var(--warn); } .tag.d-hard::before { background: var(--hot); }
 .tag.buzz, .tag.keen { background: var(--tint); color: var(--brand); border-radius: 999px; padding: 2px 9px; font-weight: 700; font-size: .76rem; }
 .tag.stars { color: var(--brand); letter-spacing: .05em; }
+/* Price detail: its own quiet line, cut off with … if long */
+.tag.note { flex: 0 0 100%; min-width: 0; font-size: .76rem; font-weight: 400; color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
 .tag.dim { color: var(--faint); font-weight: 400; }
 
 .actions { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
