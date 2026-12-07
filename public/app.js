@@ -216,13 +216,18 @@ async function patchRestaurant(id, patch) {
 
 // ---------- detail sheet -----------------------------------------------------
 function seg(name, options, current, onPick) {
+  // Buttons are made once and only their pressed state changes. Rebuilding them
+  // mid-tap made phones treat the tap as a tap on the label, which picks the first option.
   const wrap = h('div', { class: 'seg', role: 'group' });
-  const draw = (val) => wrap.replaceChildren(...options.map(([v, label]) =>
-    h('button', { type: 'button', 'aria-pressed': String(v === val), onclick: () => { onPick(v); draw(v); } }, label)));
-  draw(current);
+  const mark = (val) => [...wrap.children].forEach((b, i) => b.setAttribute('aria-pressed', String(options[i][0] === val)));
+  wrap.append(...options.map(([v, label]) => h('button', { type: 'button', onclick: () => { onPick(v); mark(v); } }, label)));
+  mark(current);
   return wrap;
 }
-const field = (label, control) => h('label', { class: 'field' }, label, control);
+// A <label> around a group of buttons would send taps to its first button, so groups get a plain wrapper.
+const field = (label, control) => (control.classList?.contains('seg')
+  ? h('div', { class: 'field' }, h('span', {}, label), control)
+  : h('label', { class: 'field' }, label, control));
 
 function openDetail(id) {
   const r = state.restaurants.find((x) => x.id === id);
