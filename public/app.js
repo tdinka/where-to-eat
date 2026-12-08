@@ -266,8 +266,9 @@ function openDetail(id) {
 
   dlg.replaceChildren(h('form', { method: 'dialog', onsubmit: (e) => { e.preventDefault(); save(); } },
     h('header', {},
-      h('div', {}, h('h2', {}, r.name), h('div', { class: 'sub' }, [price(r.price_level), r.cuisine, r.address || r.neighborhood || r.city].filter(Boolean).join(' | '))),
-      scoreRing(s.total),
+      // The name takes the first focus, so the close button doesn't open with a ring around it.
+      h('div', {}, h('h2', { tabindex: '-1', autofocus: true }, r.name), h('div', { class: 'sub' }, [price(r.price_level), r.cuisine, r.address || r.neighborhood || r.city].filter(Boolean).join(' | ')),
+        h('div', { class: 'match' }, scoreRing(s.total), h('span', { 'aria-hidden': 'true' }, 'Match score'))),
       h('button', { class: 'x', type: 'button', 'aria-label': 'Close', onclick: () => dlg.close() }, '×')),
     h('div', { class: 'actions', style: 'margin:0' },
       link(reserveUrl(r), r.booking_platform && r.booking_url ? `Reserve on ${r.booking_platform}` : 'Find a reservation', 'primary'),

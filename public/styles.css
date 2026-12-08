@@ -172,6 +172,10 @@ h1 { font: 800 1.55rem/1.1 var(--sans); letter-spacing: -0.035em; margin: 0; whi
 .sheet header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .sheet header > div:first-child { flex: 1; min-width: 0; }
 .sheet h2 { margin: 0; font: 800 1.45rem/1.15 var(--sans); letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.sheet h2:focus { outline: none; }
+/* The score sits under the name as a small labelled ring, so the close button has the corner to itself. */
+.match { display: flex; align-items: center; gap: 9px; margin-top: 12px; font-size: .84rem; font-weight: 600; color: var(--muted); }
+.match .score { width: 38px; height: 38px; font-size: .88rem; margin: 0; align-self: center; }
 .sheet .actions { margin: 0; }
 .sheet .actions a { padding: 8px 16px; font-size: .86rem; }
 .x { border: 0; background: var(--surface); color: var(--muted); width: 32px; height: 32px; font-size: 1.25rem; line-height: 1; flex: none; border-radius: 50%; }
