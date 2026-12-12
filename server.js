@@ -113,6 +113,7 @@ api.get('/state', (req, res) => {
     settings: db.getSettings(req.userId),
     restaurants: db.listRestaurants(req.userId).map((r) => (work.researching.has(r.id) ? { ...r, researching: true } : r)),
     ai: ai.aiEnabled(),
+    importResearch: work.IMPORT_RESEARCH,
     email: auth.authOn() && !req.guest ? req.userId : null,
     guest: req.guest,
     jobs: [...jobs.values()].filter((j) => j.userId === req.userId && j.status === 'running').map(publicJob),
@@ -172,6 +173,13 @@ api.post('/import', (req, res) => {
   res.json({ added: db.importData(req.userId, req.body) });
 });
 
+// Places exported from Google Maps (parsed in the browser from the Takeout files).
+api.post('/import-places', (req, res) => {
+  if (req.guest) return res.status(403).json({ error: 'Importing from Google Maps needs an account.' });
+  if (!Array.isArray(req.body?.places) || !req.body.places.length) return res.status(400).json({ error: 'No places found in that file.' });
+  res.json(work.importPlaces(req.userId, req.body.places, { research: req.body.research === true }));
+});
+
 api.patch('/restaurants/:id', (req, res) => {
   const id = Number(req.params.id);
   const before = db.getRestaurant(req.userId, id);
@@ -186,6 +194,7 @@ api.delete('/restaurants/:id', (req, res) => {
 });
 
 app.use('/api', api);
+app.use('/vendor/leaflet', express.static(path.join(here, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' })); // the map library
 app.use(express.static(path.join(here, 'public'), { extensions: ['html'] }));
 app.use((err, _req, res, _next) => {
   console.error(err);

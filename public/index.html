@@ -12,6 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..800&display=swap">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -32,6 +33,7 @@
       <button role="tab" data-tab="want">To try <span id="nWant"></span></button>
       <button role="tab" data-tab="been">Go back <span id="nBeen"></span></button>
       <button role="tab" data-tab="suggested">Discover <span id="nSug"></span></button>
+      <button role="tab" data-tab="map">Map</button>
     </nav>
 
     <div class="controls">
@@ -56,6 +58,8 @@
     </div>
 
     <div id="discoverBar" class="discover" hidden></div>
+    <div id="map" class="map" hidden></div>
+    <p id="mapNote" class="hint mapnote" hidden></p>
     <ol id="list" class="list"></ol>
     <div id="empty" class="empty" hidden></div>
   </main>
@@ -63,7 +67,9 @@
   <dialog id="detail" class="sheet"></dialog>
   <dialog id="settings" class="sheet"></dialog>
   <dialog id="signin" class="sheet"></dialog>
+  <dialog id="import" class="sheet"></dialog>
 
+  <script defer src="/vendor/leaflet/leaflet.js"></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

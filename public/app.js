@@ -101,7 +101,7 @@ const tonight = (r) => r._s.near * 0.6 + (r.demand ? 1 - (r.demand - 1) / 4 : 0.
 function visible() {
   const q = ui.q.toLowerCase();
   return state.restaurants
-    .filter((r) => r.status === ui.tab)
+    .filter((r) => (ui.tab === 'map' ? r.status === 'want' || r.status === 'been' : r.status === ui.tab))
     .filter((r) => !ui.prices.size || ui.prices.has(r.price_level))
     .filter((r) => !q || [r.name, r.cuisine, r.neighborhood, r.city, r.notes].some((v) => v && v.toLowerCase().includes(q)))
     .map((r) => ({ ...r, _s: score(r) }))
@@ -149,16 +149,87 @@ function render() {
   }
 
   const rows = visible();
-  $('list').replaceChildren(...rows.map(card));
+  const onMap = ui.tab === 'map';
+  $('list').hidden = onMap;
+  $('map').hidden = !onMap || !rows.length;
+  $('mapNote').hidden = !onMap || !rows.length;
+  document.querySelector('.select').hidden = onMap;
+  if (onMap) { $('list').replaceChildren(); if (rows.length) drawMap(rows); }
+  else $('list').replaceChildren(...rows.map(card));
   const empty = $('empty');
   empty.hidden = rows.length > 0;
   if (!rows.length) {
     const filtered = ui.q || ui.prices.size;
     const copy = filtered ? ['Nothing matches', 'Clear the filters to see everything.']
+      : onMap ? ['Nothing to map yet', 'Places you save show up here as pins. Tap one to read more.']
       : ui.tab === 'want' ? ['Your list starts here', 'Paste an Instagram post, an article, or just a restaurant name above. I\'ll work out the place, the price, how far it is and how hard it is to get a table.']
       : ui.tab === 'been' ? ['Nowhere yet', 'When you\'ve eaten somewhere, tap “Been there” and rate it. The places you loved rise to the top here.']
       : ['No suggestions yet', state.ai ? 'Tap “Find trending spots” to scout what people are talking about near you.' : ''];
     empty.replaceChildren(h('h3', {}, copy[0]), h('p', {}, copy[1]));
+  }
+}
+
+// ---------- map --------------------------------------------------------------
+// Pins for everything saved (To try filled, Been there outlined). Tapping a pin
+// opens a small card; "Details" on it opens the full sheet.
+let map, pins, pinsKey = '', fitKey = '';
+const directionsUrl = (r) => `https://www.google.com/maps/dir/?api=1&destination=${enc(r.lat != null ? `${r.lat},${r.lng}` : placeText(r))}`;
+function popCard(r) {
+  const d = distLabel(r._s.mi);
+  return h('div', { class: 'pop' },
+    h('h3', {}, r.name),
+    h('div', { class: 'sub' }, [price(r.price_level), r.cuisine, r.neighborhood || r.city].filter(Boolean).join(' | ') || (r.status === 'been' ? 'Been there' : 'To try')),
+    h('div', { class: 'facts' },
+      r.status === 'been' && r.my_rating && h('span', { class: 'tag stars' }, '★'.repeat(r.my_rating) + '☆'.repeat(5 - r.my_rating)),
+      h('span', { class: 'tag' }, `Match ${s10(r._s.total)}`),
+      d && h('span', { class: 'tag' }, d),
+      r.demand && h('span', { class: `tag ${demandClass(r.demand)}` }, DEMAND[r.demand])),
+    h('div', { class: 'actions' },
+      h('button', { class: 'primary', type: 'button', onclick: () => openDetail(r.id) }, 'Details'),
+      link(directionsUrl(r), 'Directions')));
+}
+function drawMap(rows) {
+  const el = $('map');
+  const note = $('mapNote');
+  const L = window.L;
+  if (!L) { note.textContent = 'The map couldn\'t load. Check your connection and reload the page.'; return; }
+  const s = state.settings;
+  if (!map) {
+    map = L.map(el, { scrollWheelZoom: true });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+    map.attributionControl.setPrefix(false);
+    pins = L.layerGroup().addTo(map);
+  }
+  map.invalidateSize();
+  const placed = rows.filter((r) => r.lat != null && r.lng != null);
+  const missing = rows.length - placed.length;
+  note.textContent = `Filled pins are places to try, outlined pins are places you've been; the number is the match score.${missing ? ` ${missing} place${missing === 1 ? ' isn\'t' : 's aren\'t'} shown because ${missing === 1 ? 'its address isn\'t' : 'their addresses aren\'t'} known yet.` : ''}`;
+
+  // Redraw only when something on the map changed, so background refreshes don't close an open card.
+  const key = JSON.stringify([placed.map((r) => [r.id, r.lat, r.lng, r._s.total, r.status, r.name, r.price_level, r.demand]), s.lat, s.lng]);
+  if (key !== pinsKey) {
+    pinsKey = key;
+    pins.clearLayers();
+    if (s.lat != null && s.lng != null) {
+      L.marker([s.lat, s.lng], { icon: L.divIcon({ className: '', html: h('div', { class: 'pin home' }), iconSize: [16, 16], iconAnchor: [8, 8] }), interactive: false, keyboard: false }).addTo(pins);
+    }
+    for (const r of placed) {
+      L.marker([r.lat, r.lng], {
+        icon: L.divIcon({ className: '', html: h('div', { class: `pin ${r.status === 'been' ? 'been' : ''}` }, s10(r._s.total)), iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -14] }),
+        title: r.name, alt: r.name, zIndexOffset: r._s.total,
+      }).bindPopup(() => popCard(r), { maxWidth: 280 }).addTo(pins);
+    }
+  }
+  // Frame the pins when the set of places changes. Far-away places (a trip
+  // you saved) don't zoom the map out if there are places near you.
+  const fit = JSON.stringify([placed.map((r) => r.id).sort(), s.lat, s.lng]);
+  if (fit !== fitKey) {
+    fitKey = fit;
+    const local = placed.filter((r) => r._s.mi !== null && r._s.mi <= 60);
+    const pts = (local.length ? local : placed).map((r) => [r.lat, r.lng]);
+    if (pts.length) map.fitBounds(pts, { padding: [36, 36], maxZoom: 15 });
+    else if (s.lat != null) map.setView([s.lat, s.lng], 12);
+    else map.setView([39.5, -98.35], 4);
   }
 }
 
@@ -363,12 +434,141 @@ function openSettings() {
             notice(added ? `Added ${added} place${added === 1 ? '' : 's'} from your backup.` : 'Everything in that backup is already on your list.');
           } catch (ex) { err.textContent = ex instanceof SyntaxError ? 'That file isn\'t a Where to Eat backup.' : ex.message; }
         } })),
+      state.guest ? null : ' · ',
+      state.guest ? null : h('a', { href: '#', class: 'textlink', onclick: (e) => { e.preventDefault(); openImport(); } }, 'Import from Google Maps'),
       state.email || state.guest ? ' · ' : null,
       state.guest ? h('a', { href: '#', class: 'textlink', onclick: (e) => { e.preventDefault(); openSignIn(); } }, 'Sign in') : null,
       state.guest ? ' · ' : null,
       state.email || state.guest ? h('a', { href: '#', class: 'textlink', onclick: async (e) => { e.preventDefault(); await api('/auth/signout', { method: 'POST', body: {} }); location.reload(); } }, state.guest ? 'Leave guest mode' : 'Sign out') : null),
     h('div', { class: 'foot' }, h('span', {}), h('button', { class: 'btn', type: 'submit' }, 'Save')),
   ));
+  dlg.showModal();
+}
+
+// ---------- import from Google Maps -------------------------------------------
+// Google Takeout gives one CSV per saved list (Title, Note, URL, …) and a
+// GeoJSON file for starred places. Both are read here, in the browser.
+function parseCsv(text) {
+  const rows = []; let row = []; let cell = ''; let q = false;
+  const t = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) {
+      if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && t[i + 1] === '\n') i++;
+      row.push(cell); cell = ''; rows.push(row); row = [];
+    } else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((v) => v.trim()));
+}
+const coordsIn = (url) => { const m = String(url || '').match(/(?:\/search\/|@|[?&]q=)(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/); return m ? { lat: Number(m[1]), lng: Number(m[2]) } : {}; };
+const nameInUrl = (url) => { const m = String(url || '').match(/\/maps\/place\/([^/@?]+)/); try { return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')).trim() : ''; } catch { return ''; } };
+const isCoords = (v) => /^-?\d{1,3}\.\d+,\s*-?\d{1,3}\.\d+$/.test(v);
+function placesFromCsv(text, list) {
+  const rows = parseCsv(text);
+  const at = rows.slice(0, 6).findIndex((r) => r.some((v) => /^(title|name)$/i.test(v.trim())));
+  const head = at >= 0 ? rows[at].map((v) => v.trim().toLowerCase()) : ['title', 'note', 'url'];
+  const col = (...names) => head.findIndex((v) => names.includes(v));
+  const [ti, ni, ui_, ci] = [col('title', 'name'), col('note', 'notes'), col('url', 'link'), col('comment', 'comments')];
+  return rows.slice(at + 1).map((r) => {
+    const url = (r[ui_] || '').trim();
+    let name = (r[ti] || '').trim();
+    if (!name || isCoords(name) || /^https?:/i.test(name)) name = nameInUrl(url);
+    return { name, url: /^https?:/i.test(url) ? url : null, notes: [r[ni], r[ci]].map((v) => (v || '').trim()).filter(Boolean).join(' — ') || null, list, ...coordsIn(url) };
+  }).filter((p) => p.name);
+}
+function placesFromJson(data, list) {
+  const feats = Array.isArray(data?.features) ? data.features : [];
+  return feats.map((f) => {
+    const p = f.properties || {};
+    const loc = p.location || p.Location || {};
+    const [lng, lat] = Array.isArray(f.geometry?.coordinates) ? f.geometry.coordinates.map(Number) : [];
+    const url = p.google_maps_url || p['Google Maps URL'] || null;
+    const ok = Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
+    return {
+      name: String(loc.name || loc['Business Name'] || p.Title || p.name || nameInUrl(url) || '').trim(),
+      address: loc.address || loc.Address || null, url, notes: p.Comment || p.comment || null, list,
+      ...(ok ? { lat, lng } : coordsIn(url)),
+    };
+  }).filter((p) => p.name && !isCoords(p.name));
+}
+
+function openImport() {
+  const dlg = $('import');
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  const err = h('p', { class: 'err' });
+  const head = (title) => h('header', {}, h('h2', {}, title), h('button', { class: 'x', type: 'button', 'aria-label': 'Close', onclick: () => dlg.close() }, '×'));
+  const max = state.importResearch || 30;
+
+  const pick = (places) => {
+    const boxes = new Map();
+    const count = h('span', {});
+    const go = h('button', { class: 'btn', type: 'submit' });
+    const chosen = () => places.filter((p) => boxes.get(p).checked);
+    const sync = () => { const n = chosen().length; go.textContent = `Add ${n} place${n === 1 ? '' : 's'}`; go.disabled = !n; count.textContent = `${n} of ${places.length} selected`; };
+    const lists = [...new Set(places.map((p) => p.list))];
+    const research = state.ai ? h('input', { type: 'checkbox' }) : null;
+    if (research) research.checked = true;
+    dlg.replaceChildren(h('form', { method: 'dialog', onsubmit: async (e) => {
+      e.preventDefault(); err.textContent = ''; go.disabled = true;
+      try {
+        const out = await api('/import-places', { method: 'POST', body: { places: chosen(), research: Boolean(research?.checked) } });
+        dlg.close(); ui.tab = 'want'; await load();
+        notice([`Added ${out.added} place${out.added === 1 ? '' : 's'} from Google Maps.`,
+          out.existing ? `${out.existing} ${out.existing === 1 ? 'was' : 'were'} already on your list.` : '',
+          out.researching ? `Looking up details for ${out.researching}.` : '',
+          out.locating ? `Finding ${out.locating} on the map, about a second each.` : ''].filter(Boolean).join(' '));
+      } catch (ex) { err.textContent = ex.message; go.disabled = false; }
+    } },
+      head('Choose what to add'),
+      h('p', { class: 'hint' }, 'Untick anything that isn\'t somewhere to eat. ', count, '. ',
+        h('a', { href: '#', class: 'textlink', onclick: (e) => { e.preventDefault(); const on = chosen().length < places.length; boxes.forEach((b) => { b.checked = on; }); sync(); } }, 'Select all / none')),
+      h('div', { class: 'picklist' }, lists.flatMap((list) => [
+        lists.length > 1 || list ? h('h4', {}, list) : null,
+        ...places.filter((p) => p.list === list).map((p) => {
+          const box = h('input', { type: 'checkbox', onchange: sync });
+          box.checked = true; boxes.set(p, box);
+          return h('label', {}, box, h('span', {}, p.name, p.address || p.notes ? h('small', {}, p.address || p.notes) : null));
+        })])),
+      research ? h('label', { class: 'check' }, research, h('span', {}, `Look up price, booking and buzz for the first ${max} (uses your AI credit). The rest are only placed on the map; open one and tap “Refresh info” to look it up.`)) : null,
+      err,
+      h('div', { class: 'foot' }, h('button', { class: 'btn ghost', type: 'button', onclick: start }, 'Back'), go)));
+    sync();
+  };
+
+  function start() {
+    err.textContent = '';
+    const file = h('input', { type: 'file', accept: '.csv,.json,text/csv,application/json', multiple: true, hidden: true, onchange: async (e) => {
+      err.textContent = '';
+      const found = [];
+      for (const f of [...e.target.files].slice(0, 40)) {
+        const list = f.name.replace(/\.(csv|json)$/i, '');
+        try {
+          const text = await f.text();
+          found.push(.../\.json$/i.test(f.name) || /^\s*\{/.test(text) ? placesFromJson(JSON.parse(text), list) : placesFromCsv(text, list));
+        } catch { /* not a file we can read: skip it */ }
+      }
+      const seen = new Set();
+      const places = found.filter((p) => { const k = p.name.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 500);
+      if (!places.length) { err.textContent = 'No places found in that. Choose the .csv files from the “Saved” folder of your Google export.'; return; }
+      pick(places);
+    } });
+    dlg.replaceChildren(h('form', { method: 'dialog', onsubmit: (e) => e.preventDefault() },
+      head('Import from Google Maps'),
+      h('ol', { class: 'steps' },
+        h('li', {}, 'Open ', link('https://takeout.google.com', 'takeout.google.com', 'textlink'), ' and tap “Deselect all”.'),
+        h('li', {}, 'Tick “Saved” (your lists, like Want to go and Favorites). For starred places, also tick “Maps (your places)”.'),
+        h('li', {}, 'Create the export, download it when Google emails you, and unzip it.'),
+        h('li', {}, 'Choose the list files here: one .csv per list in the “Saved” folder, or “Saved Places.json”.')),
+      h('p', { class: 'hint' }, 'You\'ll see everything that was found and can untick places before anything is added.'),
+      err,
+      h('div', { class: 'foot' }, h('span', {}), h('label', { class: 'btn', style: 'cursor:pointer' }, 'Choose files', file))));
+  }
+  start();
   dlg.showModal();
 }
 
@@ -467,7 +667,7 @@ let lastSeen = '';
 let researchTimer;
 async function load() {
   const data = await api('/state');
-  Object.assign(state, { settings: data.settings, restaurants: data.restaurants, ai: data.ai, email: data.email, guest: Boolean(data.guest) });
+  Object.assign(state, { settings: data.settings, restaurants: data.restaurants, ai: data.ai, email: data.email, guest: Boolean(data.guest), importResearch: data.importResearch });
   // Skip the redraw when nothing changed, so background checks don't make the list flicker.
   const seen = JSON.stringify([data.settings, data.restaurants, data.ai, data.guest]);
   if (seen !== lastSeen) { lastSeen = seen; render(); }

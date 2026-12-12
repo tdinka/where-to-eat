@@ -80,6 +80,17 @@ Runs on Railway from this GitHub repo; pushing to `main` deploys.
 - Settings → "Download a backup" saves your list as a file; "Restore from a
   backup" adds its places to whichever account you're signed in to.
 
+## Map and Google Maps import
+
+- **Map tab**: every saved place as a pin (filled = to try, outlined = been
+  there, number = match score). Tap a pin for a short card, then "Details".
+  Uses Leaflet (served from `node_modules`) with OpenStreetMap tiles.
+- **Import from Google Maps** (in settings): export your saved lists at
+  takeout.google.com ("Saved", plus "Maps (your places)" for starred places),
+  unzip, and choose the list `.csv` files or `Saved Places.json`. You pick which
+  places to add; they are placed on the map in the background, and the first 30
+  can get AI research. Not available to guests.
+
 ## Opening it to other people
 
 Each signed-in email already gets its own separate list.

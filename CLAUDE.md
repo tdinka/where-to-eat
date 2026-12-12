@@ -7,6 +7,8 @@ A ranked list of restaurants to try and go back to. See README.md for how it wor
 - Different from Tsega's other apps (Next.js + Postgres + Prisma): here the data is one SQLite file.
 - Sign-in: emailed 6-digit codes via Resend, signed cookie (`lib/auth.js`). On when `SESSION_SECRET` is set; off on the local computer (single user `me`). Each signed-in email has its own list (`user_id` = email).
 - Guest access: on when `GUEST_LOCATION` is set (Railway has it set to Tsega's zip). `POST /api/auth/guest` makes a `guest:<random>` user with a copy of the owner's list (first `ALLOWED_EMAILS` address; facts only). Limits live in `server.js` (`guestLimit`); guest lists are deleted after 7 days.
+- Map tab: Leaflet from `node_modules` (served at `/vendor/leaflet`) with OpenStreetMap tiles; code is `drawMap` in `public/app.js`.
+- Google Maps import: Takeout files are parsed in the browser (`openImport` in `public/app.js`) and sent to `POST /api/import-places` (`importPlaces` in `lib/ingest.js`; max 500 places, AI research for the first 30). Not yet tried with a real Takeout export.
 - AI research (`lib/ai.js`) is optional and needs `ANTHROPIC_API_KEY`; it has not yet been run against the real API.
 
 ## Hosting (Railway project "where-to-eat", set up Dec 2026)
