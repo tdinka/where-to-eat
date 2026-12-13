@@ -196,7 +196,17 @@ function drawMap(rows) {
   const s = state.settings;
   if (!map) {
     map = L.map(el, { scrollWheelZoom: true });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+    // Mapbox's light style when a token is set; otherwise OpenStreetMap, greyed out in styles.css.
+    const token = state.mapboxToken;
+    el.classList.toggle('osm', !token);
+    if (token) {
+      L.tileLayer('https://api.mapbox.com/styles/v1/mapbox/light-v11/tiles/512/{z}/{x}/{y}{r}?access_token=' + encodeURIComponent(token), {
+        tileSize: 512, zoomOffset: -1, maxZoom: 20,
+        attribution: '© <a href="https://www.mapbox.com/about/maps/" target="_blank" rel="noopener">Mapbox</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> <a href="https://www.mapbox.com/map-feedback/" target="_blank" rel="noopener">Improve this map</a>',
+      }).addTo(map);
+    } else {
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+    }
     map.attributionControl.setPrefix(false);
     pins = L.layerGroup().addTo(map);
   }
@@ -667,7 +677,7 @@ let lastSeen = '';
 let researchTimer;
 async function load() {
   const data = await api('/state');
-  Object.assign(state, { settings: data.settings, restaurants: data.restaurants, ai: data.ai, email: data.email, guest: Boolean(data.guest), importResearch: data.importResearch });
+  Object.assign(state, { settings: data.settings, restaurants: data.restaurants, ai: data.ai, email: data.email, guest: Boolean(data.guest), importResearch: data.importResearch, mapboxToken: data.mapboxToken || null });
   // Skip the redraw when nothing changed, so background checks don't make the list flicker.
   const seen = JSON.stringify([data.settings, data.restaurants, data.ai, data.guest]);
   if (seen !== lastSeen) { lastSeen = seen; render(); }

@@ -114,6 +114,8 @@ api.get('/state', (req, res) => {
     restaurants: db.listRestaurants(req.userId).map((r) => (work.researching.has(r.id) ? { ...r, researching: true } : r)),
     ai: ai.aiEnabled(),
     importResearch: work.IMPORT_RESEARCH,
+    // Only public (pk.) tokens are ever sent to the page.
+    mapboxToken: /^pk\./.test(process.env.MAPBOX_TOKEN || '') ? process.env.MAPBOX_TOKEN : null,
     email: auth.authOn() && !req.guest ? req.userId : null,
     guest: req.guest,
     jobs: [...jobs.values()].filter((j) => j.userId === req.userId && j.status === 'running').map(publicJob),
