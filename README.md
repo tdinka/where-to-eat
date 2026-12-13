@@ -85,7 +85,7 @@ Runs on Railway from this GitHub repo; pushing to `main` deploys.
 - **Map tab**: every saved place as a pin (filled = to try, outlined = been
   there, number = match score). Tap a pin for a short card, then "Details".
   Uses Leaflet (served from `node_modules`) with OpenStreetMap tiles, or Mapbox's
-  light style when `MAPBOX_TOKEN` (a public `pk.` token) is set.
+  Streets style (greyed out) when `MAPBOX_TOKEN` (a public `pk.` token) is set.
 - **Import from Google Maps** (in settings): export your saved lists at
   takeout.google.com ("Saved", plus "Maps (your places)" for starred places),
   unzip, and choose the list `.csv` files or `Saved Places.json`. You pick which
