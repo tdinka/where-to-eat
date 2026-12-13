@@ -126,7 +126,6 @@ h1 { font: 800 1.55rem/1.1 var(--sans); letter-spacing: -0.035em; margin: 0; whi
 .pop .actions a.primary, .pop .actions button.primary { color: var(--brand-ink); }
 .map .leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
 @media (prefers-color-scheme: dark) {
-  .map .leaflet-tile-pane { filter: grayscale(1) invert(1) brightness(.95) contrast(.82); }
   .map .leaflet-control-attribution, .map .leaflet-bar a { background: #162020; color: #94a3a3; border-color: #26302f; }
   .map .leaflet-control-attribution a { color: #5cc6c4; }
 }
