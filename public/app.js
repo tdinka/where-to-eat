@@ -204,6 +204,8 @@ function drawMap(rows) {
         tileSize: 512, zoomOffset: -1, maxZoom: 20,
         attribution: '© <a href="https://www.mapbox.com/about/maps/" target="_blank" rel="noopener">Mapbox</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> <a href="https://www.mapbox.com/map-feedback/" target="_blank" rel="noopener">Improve this map</a>',
       }).addTo(map);
+      // Mapbox's terms ask for its logo on the map, unstyled, as well as the text credit.
+      el.append(h('a', { class: 'mapbox-logo', href: 'https://www.mapbox.com/', target: '_blank', rel: 'noopener', 'aria-label': 'Mapbox' }));
     } else {
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
     }
