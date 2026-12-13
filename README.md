@@ -90,7 +90,8 @@ Runs on Railway from this GitHub repo; pushing to `main` deploys.
   takeout.google.com ("Saved", plus "Maps (your places)" for starred places),
   unzip, and choose the list `.csv` files or `Saved Places.json`. You pick which
   places to add; they are placed on the map in the background, and the first 30
-  can get AI research. Not available to guests.
+  can get AI research. A `.kml` or `.kmz` file from Google My Maps or Google
+  Earth works too. Not available to guests.
 
 ## Opening it to other people
 

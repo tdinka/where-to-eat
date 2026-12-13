@@ -509,6 +509,47 @@ function placesFromJson(data, list) {
   }).filter((p) => p.name && !isCoords(p.name));
 }
 
+// KML is what Google My Maps and Google Earth export: one Placemark per place, with exact coordinates.
+function placesFromKml(text, list) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) return [];
+  const kids = (el, tag) => [...el.children].filter((c) => c.localName === tag);
+  const val = (el, tag) => (kids(el, tag)[0]?.textContent || '').trim();
+  const plain = (v) => v.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  return [...doc.getElementsByTagNameNS('*', 'Placemark')].map((pm) => {
+    const point = [...pm.getElementsByTagNameNS('*', 'Point')][0];
+    const [lng, lat] = point ? val(point, 'coordinates').split(',').map(Number) : [];
+    const ok = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0);
+    const address = val(pm, 'address') || null;
+    if (!ok && !address) return null; // a line or a shape, not a place
+    const folder = pm.parentElement?.localName === 'Folder' ? val(pm.parentElement, 'name') : '';
+    return { name: val(pm, 'name'), address, notes: plain(val(pm, 'description')).slice(0, 300) || null, url: null, list: folder || list, ...(ok ? { lat, lng } : {}) };
+  }).filter((p) => p && p.name && !isCoords(p.name));
+}
+// A .kmz file is a zip with a .kml file inside. This reads just enough of the zip format to pull that file out.
+async function kmlFromKmz(buf) {
+  const v = new DataView(buf);
+  let end = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i -= 1) if (v.getUint32(i, true) === 0x06054b50) { end = i; break; }
+  if (end < 0) throw new Error('not a zip');
+  const count = v.getUint16(end + 10, true);
+  let at = v.getUint32(end + 16, true);
+  let pick = null;
+  for (let n = 0; n < count && at + 46 <= buf.byteLength; n += 1) {
+    if (v.getUint32(at, true) !== 0x02014b50) break;
+    const [method, size, nameLen, extraLen, noteLen, offset] = [v.getUint16(at + 10, true), v.getUint32(at + 20, true), v.getUint16(at + 28, true), v.getUint16(at + 30, true), v.getUint16(at + 32, true), v.getUint32(at + 42, true)];
+    const name = new TextDecoder().decode(new Uint8Array(buf, at + 46, nameLen));
+    if (/\.kml$/i.test(name) && (!pick || /(^|\/)doc\.kml$/i.test(name))) pick = { method, size, offset };
+    at += 46 + nameLen + extraLen + noteLen;
+  }
+  if (!pick) throw new Error('no kml inside');
+  const start = pick.offset + 30 + v.getUint16(pick.offset + 26, true) + v.getUint16(pick.offset + 28, true);
+  const bytes = new Uint8Array(buf, start, pick.size);
+  if (pick.method === 0) return new TextDecoder().decode(bytes);
+  if (pick.method !== 8) throw new Error('unsupported zip');
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+}
+
 function openImport() {
   const dlg = $('import');
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
@@ -554,19 +595,30 @@ function openImport() {
 
   function start() {
     err.textContent = '';
-    const file = h('input', { type: 'file', accept: '.csv,.json,text/csv,application/json', multiple: true, hidden: true, onchange: async (e) => {
+    const file = h('input', { type: 'file', accept: '.csv,.json,.kml,.kmz,text/csv,application/json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz', multiple: true, hidden: true, onchange: async (e) => {
       err.textContent = '';
       const found = [];
+      let linkOnly = false;
       for (const f of [...e.target.files].slice(0, 40)) {
-        const list = f.name.replace(/\.(csv|json)$/i, '');
+        const list = f.name.replace(/\.(csv|json|kml|kmz)$/i, '');
         try {
-          const text = await f.text();
-          found.push(.../\.json$/i.test(f.name) || /^\s*\{/.test(text) ? placesFromJson(JSON.parse(text), list) : placesFromCsv(text, list));
+          if (f.size > 25e6) continue;
+          const text = /\.kmz$/i.test(f.name) ? await kmlFromKmz(await f.arrayBuffer()) : await f.text();
+          if (/\.km[lz]$/i.test(f.name) || /^\s*<(\?xml|kml)/i.test(text)) {
+            const got = placesFromKml(text, list);
+            if (!got.length && /<NetworkLink/i.test(text)) linkOnly = true;
+            found.push(...got);
+          } else found.push(.../\.json$/i.test(f.name) || /^\s*\{/.test(text) ? placesFromJson(JSON.parse(text), list) : placesFromCsv(text, list));
         } catch { /* not a file we can read: skip it */ }
       }
       const seen = new Set();
       const places = found.filter((p) => { const k = p.name.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 500);
-      if (!places.length) { err.textContent = 'No places found in that. Choose the .csv files from the “Saved” folder of your Google export.'; return; }
+      if (!places.length) {
+        err.textContent = linkOnly
+          ? 'That file only links to a map online and holds no places. In Google My Maps, export again with “Keep data up to date with network link KML” unticked.'
+          : 'No places found in that. Choose the .csv files from the “Saved” folder of your Google export, or a .kml or .kmz file from Google My Maps.';
+        return;
+      }
       pick(places);
     } });
     dlg.replaceChildren(h('form', { method: 'dialog', onsubmit: (e) => e.preventDefault() },
@@ -576,7 +628,7 @@ function openImport() {
         h('li', {}, 'Tick “Saved” (your lists, like Want to go and Favorites). For starred places, also tick “Maps (your places)”.'),
         h('li', {}, 'Create the export, download it when Google emails you, and unzip it.'),
         h('li', {}, 'Choose the list files here: one .csv per list in the “Saved” folder, or “Saved Places.json”.')),
-      h('p', { class: 'hint' }, 'You\'ll see everything that was found and can untick places before anything is added.'),
+      h('p', { class: 'hint' }, 'A .kml or .kmz file from Google My Maps or Google Earth works too. You\'ll see everything that was found and can untick places before anything is added.'),
       err,
       h('div', { class: 'foot' }, h('span', {}), h('label', { class: 'btn', style: 'cursor:pointer' }, 'Choose files', file))));
   }
