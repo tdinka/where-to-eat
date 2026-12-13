@@ -181,6 +181,8 @@ h1 { font: 800 1.55rem/1.1 var(--sans); letter-spacing: -0.035em; margin: 0; whi
 .actions a:hover, .actions button:hover { border-color: var(--faint); }
 .actions .primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
 .actions .primary:hover { opacity: .88; border-color: var(--brand); }
+.actions .remove { margin-left: auto; background: transparent; border-color: transparent; color: var(--muted); padding-inline: 6px; }
+.actions .remove:hover { color: var(--hot); border-color: transparent; }
 
 /* Loading placeholders for details still being researched */
 .skel {

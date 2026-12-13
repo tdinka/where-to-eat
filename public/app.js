@@ -273,7 +273,8 @@ function card(r, i) {
        link(mapUrl(r), 'Map')]
     : [link(reserveUrl(r), r.booking_platform && r.booking_url ? `Reserve on ${r.booking_platform}` : 'Reserve', 'primary'),
        link(mapUrl(r), 'Map'),
-       r.status === 'want' && h('button', { type: 'button', onclick: (e) => quick(e, r, { status: 'been' }, true) }, 'Been there')];
+       r.status === 'want' && h('button', { type: 'button', onclick: (e) => quick(e, r, { status: 'been' }, true) }, 'Been there'),
+       h('button', { class: 'remove', type: 'button', 'aria-label': `Remove ${r.name}`, onclick: (e) => { e.stopPropagation(); removeRestaurant(r); } }, 'Remove')];
   return h('li', { class: 'card', tabindex: '0', onclick: () => openDetail(r.id), onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openDetail(r.id); } },
     h('div', { class: 'main' },
       h('h2', {}, h('span', { class: 'rank' }, `${i + 1}.`), ' ', r.name),
@@ -288,6 +289,16 @@ async function quick(e, r, patch, thenOpen) {
   e.stopPropagation();
   await patchRestaurant(r.id, patch);
   if (thenOpen) openDetail(r.id); // straight to rating
+}
+// Asks first, then takes the place off every list. Returns true if it was removed.
+async function removeRestaurant(r) {
+  if (!confirm(`Remove ${r.name} from your lists?`)) return false;
+  try {
+    await api(`/restaurants/${r.id}`, { method: 'DELETE' });
+    state.restaurants = state.restaurants.filter((x) => x.id !== r.id);
+  } catch (err) { notice(err.message, false); return false; }
+  render();
+  return true;
 }
 async function patchRestaurant(id, patch) {
   try {
@@ -379,12 +390,7 @@ function openDetail(id) {
       h('ul', { class: 'sources' }, r.sources.map((src) => h('li', {}, src.url ? link(src.url, src.title || src.url) : (src.title || src.kind))))) : null,
     h('div', { class: 'foot' },
       h('div', {},
-        h('button', { class: 'btn danger', type: 'button', onclick: async () => {
-          if (!confirm(`Remove ${r.name} from your lists?`)) return;
-          await api(`/restaurants/${id}`, { method: 'DELETE' });
-          state.restaurants = state.restaurants.filter((x) => x.id !== id);
-          dlg.close(); render();
-        } }, 'Remove'),
+        h('button', { class: 'btn danger', type: 'button', onclick: async () => { if (await removeRestaurant(r)) dlg.close(); } }, 'Remove'),
         h('button', { class: 'btn ghost', type: 'button', onclick: async () => { await save(); runJob(`/restaurants/${id}/enrich`, 'enrich'); } },
           state.ai ? 'Refresh info' : 'Look up on map')),
       h('button', { class: 'btn', type: 'submit' }, 'Done')),
