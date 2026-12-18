@@ -26,6 +26,7 @@ const api = async (path, opts = {}) => {
     method: opts.method || 'GET',
     headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
     body: opts.body ? JSON.stringify(opts.body) : undefined,
+    keepalive: opts.keepalive || undefined, // lets a request finish while the page is closing
   });
   const json = await res.json().catch(() => ({}));
   if (res.status === 401 && !path.startsWith('/auth/')) openSignIn();
@@ -290,16 +291,35 @@ async function quick(e, r, patch, thenOpen) {
   await patchRestaurant(r.id, patch);
   if (thenOpen) openDetail(r.id); // straight to rating
 }
-// Asks first, then takes the place off every list. Returns true if it was removed.
-async function removeRestaurant(r) {
-  if (!confirm(`Remove ${r.name} from your lists?`)) return false;
-  try {
-    await api(`/restaurants/${r.id}`, { method: 'DELETE' });
-    state.restaurants = state.restaurants.filter((x) => x.id !== r.id);
-  } catch (err) { notice(err.message, false); return false; }
+// One tap removes a place. A strip with "Undo" stays for a few seconds; the place is only
+// deleted for good once the strip goes (or the page is closed), so undo brings it back untouched.
+const removing = new Map(); // id -> finish()
+function removeRestaurant(r) {
+  if (removing.has(r.id)) return;
+  state.restaurants = state.restaurants.filter((x) => x.id !== r.id);
+  const el = h('div', { class: 'job', role: 'status' });
+  const restore = () => {
+    if (!state.restaurants.some((x) => x.id === r.id)) state.restaurants = [...state.restaurants, r];
+    render();
+  };
+  const finish = async (leaving) => {
+    if (!removing.delete(r.id)) return;
+    clearTimeout(timer); el.remove();
+    try { await api(`/restaurants/${r.id}`, { method: 'DELETE', keepalive: Boolean(leaving) }); }
+    catch (err) { if (!leaving) { notice(`Couldn't remove ${r.name}: ${err.message}`, false); restore(); } }
+  };
+  const timer = setTimeout(finish, 8000);
+  removing.set(r.id, finish);
+  el.append(h('span', {}, `Removed ${r.name}.`),
+    h('button', { class: 'undo', type: 'button', onclick: () => { clearTimeout(timer); removing.delete(r.id); el.remove(); restore(); } }, 'Undo'));
+  // Pinned to the bottom of the screen, so it shows however far down the list you are.
+  let tray = $('undo');
+  if (!tray) { tray = h('div', { id: 'undo', class: 'undo-tray', 'aria-live': 'polite' }); document.body.append(tray); }
+  tray.append(el);
   render();
-  return true;
 }
+// Closing or leaving the page finishes any removals still waiting.
+window.addEventListener('pagehide', () => [...removing.values()].forEach((finish) => finish(true)));
 async function patchRestaurant(id, patch) {
   try {
     const { restaurant } = await api(`/restaurants/${id}`, { method: 'PATCH', body: patch });
@@ -390,7 +410,7 @@ function openDetail(id) {
       h('ul', { class: 'sources' }, r.sources.map((src) => h('li', {}, src.url ? link(src.url, src.title || src.url) : (src.title || src.kind))))) : null,
     h('div', { class: 'foot' },
       h('div', {},
-        h('button', { class: 'btn danger', type: 'button', onclick: async () => { if (await removeRestaurant(r)) dlg.close(); } }, 'Remove'),
+        h('button', { class: 'btn danger', type: 'button', onclick: () => { dlg.close(); removeRestaurant(r); } }, 'Remove'),
         h('button', { class: 'btn ghost', type: 'button', onclick: async () => { await save(); runJob(`/restaurants/${id}/enrich`, 'enrich'); } },
           state.ai ? 'Refresh info' : 'Look up on map')),
       h('button', { class: 'btn', type: 'submit' }, 'Done')),
@@ -737,7 +757,7 @@ let lastSeen = '';
 let researchTimer;
 async function load() {
   const data = await api('/state');
-  Object.assign(state, { settings: data.settings, restaurants: data.restaurants, ai: data.ai, email: data.email, guest: Boolean(data.guest), importResearch: data.importResearch, mapboxToken: data.mapboxToken || null });
+  Object.assign(state, { settings: data.settings, restaurants: data.restaurants.filter((r) => !removing.has(r.id)), ai: data.ai, email: data.email, guest: Boolean(data.guest), importResearch: data.importResearch, mapboxToken: data.mapboxToken || null });
   // Skip the redraw when nothing changed, so background checks don't make the list flicker.
   const seen = JSON.stringify([data.settings, data.restaurants, data.ai, data.guest]);
   if (seen !== lastSeen) { lastSeen = seen; render(); }
