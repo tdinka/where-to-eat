@@ -278,7 +278,7 @@ function card(r, i) {
        link(mapUrl(r), 'Map'),
        r.status === 'want' && h('button', { type: 'button', onclick: (e) => quick(e, r, { status: 'been' }, true) }, 'Been there'),
        h('button', { class: 'remove', type: 'button', 'aria-label': `Remove ${r.name}`, onclick: (e) => { e.stopPropagation(); removeRestaurant(r); } }, 'Remove')];
-  return h('li', { class: 'card', tabindex: '0', onclick: () => openDetail(r.id), onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openDetail(r.id); } },
+  return h('li', { class: 'card', 'data-id': r.id, tabindex: '0', onclick: () => openDetail(r.id), onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openDetail(r.id); } },
     h('div', { class: 'main' },
       h('h2', {}, h('span', { class: 'rank' }, `${i + 1}.`), ' ', r.name),
       h('div', { class: 'sub' }, [price(r.price_level), r.cuisine, r.neighborhood || r.city].filter(Boolean).join(' | ') || (r.researching ? 'Looking up details…' : 'Tap to add details')),
@@ -320,7 +320,17 @@ function removeRestaurant(r) {
   };
   const timer = setTimeout(finish, 8000);
   removing.set(r.id, { finish, undo: () => { clearTimeout(timer); removing.delete(r.id); render(); } });
+  // Shrink smoothly from the card's height to the strip's, fading the strip's words in.
+  const from = document.querySelector(`.card[data-id="${r.id}"]`)?.offsetHeight;
   render();
+  const strip = document.querySelector(`.removed[data-id="${r.id}"]`);
+  if (strip && from) {
+    strip.classList.add('fresh');
+    strip.style.height = `${from}px`;
+    strip.offsetHeight; // make the browser take in the starting height before it changes
+    strip.classList.remove('fresh');
+    strip.style.height = '';
+  }
 }
 const removedStrip = (r) => h('li', { class: 'removed', 'data-id': r.id, role: 'status' },
   h('span', {}, 'Removed ', h('b', {}, r.name)),
@@ -426,6 +436,7 @@ function openDetail(id) {
 }
 
 // ---------- settings sheet ---------------------------------------------------
+let onListChange = null; // set while Settings is open, called when the list changes
 function openSettings() {
   const s = state.settings;
   const dlg = $('settings');
@@ -441,7 +452,9 @@ function openSettings() {
   };
   // "Look up everything": one AI lookup per place that has never been researched.
   const lookupAll = h('div', { class: 'lookup-all' });
-  const drawLookup = (asking) => {
+  let asking = false;
+  const drawLookup = (ask = false) => {
+    asking = ask;
     const mine = state.restaurants.filter((r) => r.status === 'want' || r.status === 'been');
     const busyNow = mine.filter((r) => r.researching).length;
     const todo = mine.filter((r) => !r.enriched_at && !r.researching).length;
@@ -462,6 +475,8 @@ function openSettings() {
     }
   };
   drawLookup();
+  // Keep the count current while lookups run in the background.
+  onListChange = () => { if (dlg.open) drawLookup(asking); };
   const bookmarklet = `javascript:location.href='${location.origin}/?url='+encodeURIComponent(location.href)`;
   dlg.replaceChildren(h('form', { method: 'dialog', onsubmit: (e) => {
       e.preventDefault();
@@ -791,7 +806,7 @@ async function load() {
   Object.assign(state, { settings: data.settings, restaurants: data.restaurants, ai: data.ai, email: data.email, guest: Boolean(data.guest), importResearch: data.importResearch, bulkLookup: Boolean(data.bulkLookup), mapboxToken: data.mapboxToken || null });
   // Skip the redraw when nothing changed, so background checks don't make the list flicker.
   const seen = JSON.stringify([data.settings, data.restaurants, data.ai, data.guest]);
-  if (seen !== lastSeen) { lastSeen = seen; render(); }
+  if (seen !== lastSeen) { lastSeen = seen; render(); onListChange?.(); }
   // While details are still being researched, check back every few seconds.
   clearTimeout(researchTimer);
   if (data.restaurants.some((r) => r.researching)) researchTimer = setTimeout(() => load().catch(() => {}), 2500);

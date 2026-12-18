@@ -151,8 +151,12 @@ h1 { font: 800 1.55rem/1.1 var(--sans); letter-spacing: -0.035em; margin: 0; whi
 .removed {
   display: flex; align-items: center; gap: 12px; margin: 8px 0; padding: 0 8px 0 14px; height: 44px; overflow: hidden;
   border-radius: 12px; background: var(--tint); color: var(--ink); font-size: .88rem;
-  transition: height .25s ease, margin .25s ease, opacity .2s ease;
+  transition: height .32s cubic-bezier(.2, .8, .2, 1), margin .25s ease, opacity .2s ease, background-color .3s ease;
 }
+.removed > * { transition: opacity .3s ease .08s; }
+.removed.fresh { background: transparent; transition: none; }
+.removed.fresh > * { opacity: 0; transition: none; }
+@media (prefers-reduced-motion: reduce) { .removed, .removed > * { transition: none; } }
 .removed span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .removed button { margin-left: auto; flex: none; border: 0; border-radius: 999px; padding: 6px 14px; background: var(--brand); color: var(--brand-ink); font-size: .82rem; font-weight: 700; }
 .removed.gone { height: 0; margin: 0; opacity: 0; }
