@@ -114,6 +114,7 @@ api.get('/state', (req, res) => {
     restaurants: db.listRestaurants(req.userId).map((r) => (work.researching.has(r.id) ? { ...r, researching: true } : r)),
     ai: ai.aiEnabled(),
     importResearch: work.IMPORT_RESEARCH,
+    bulkLookup: ai.aiEnabled() && canBulk(req), // may this account look up every place at once
     // Only public (pk.) tokens are ever sent to the page.
     mapboxToken: /^pk\./.test(process.env.MAPBOX_TOKEN || '') ? process.env.MAPBOX_TOKEN : null,
     email: auth.authOn() && !req.guest ? req.userId : null,
@@ -157,6 +158,15 @@ api.post('/restaurants/:id/enrich', guestLimit, (req, res) => {
   const job = startJob(req.userId, 'Refreshing…', (progress) => work.enrich(req.userId, id, progress));
   res.status(202).json({ job: publicJob(job) });
 });
+
+// Look up every place that has never been researched. One AI lookup per place, so on the
+// hosted site only the owner may start it; everyone else looks places up one at a time.
+const canBulk = (req) => !auth.authOn() || (!req.guest && req.userId === auth.ownerEmail());
+api.post('/enrich-all', (req, res) => {
+  if (!canBulk(req)) return res.status(403).json({ error: 'Only the owner of this site can look up every place at once. Open a place and tap “Refresh info” instead.' });
+  try { res.json(work.enrichAll(req.userId)); } catch (err) { res.status(400).json({ error: err.message }); }
+});
+api.post('/enrich-all/stop', (req, res) => res.json(work.stopResearch(req.userId)));
 
 api.get('/jobs/:id', (req, res) => {
   const job = jobs.get(req.params.id);

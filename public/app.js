@@ -130,7 +130,7 @@ function render() {
       h('a', { href: '#', class: 'textlink', onclick: (e) => { e.preventDefault(); openSignIn(); } }, 'Sign in'));
   }
 
-  const count = (st) => state.restaurants.filter((r) => r.status === st).length;
+  const count = (st) => state.restaurants.filter((r) => r.status === st && !removing.has(r.id)).length;
   $('nWant').textContent = count('want') || '';
   $('nBeen').textContent = count('been') || '';
   $('nSug').textContent = count('suggested') || '';
@@ -149,17 +149,19 @@ function render() {
     );
   }
 
-  const rows = visible();
+  // Places just removed stay in their spot as a short "Undo" strip until it closes.
+  const all = visible();
+  const rows = all.filter((r) => !removing.has(r.id));
   const onMap = ui.tab === 'map';
-  $('list').hidden = onMap;
+  $('list').hidden = onMap && rows.length === all.length;
   $('map').hidden = !onMap || !rows.length;
   $('mapNote').hidden = !onMap || !rows.length;
   document.querySelector('.select').hidden = onMap;
-  if (onMap) { $('list').replaceChildren(); if (rows.length) drawMap(rows); }
-  else $('list').replaceChildren(...rows.map(card));
+  if (onMap) { $('list').replaceChildren(...all.filter((r) => removing.has(r.id)).map(removedStrip)); if (rows.length) drawMap(rows); }
+  else { let n = 0; $('list').replaceChildren(...all.map((r) => (removing.has(r.id) ? removedStrip(r) : card(r, n++)))); }
   const empty = $('empty');
-  empty.hidden = rows.length > 0;
-  if (!rows.length) {
+  empty.hidden = all.length > 0;
+  if (!all.length) {
     const filtered = ui.q || ui.prices.size;
     const copy = filtered ? ['Nothing matches', 'Clear the filters to see everything.']
       : onMap ? ['Nothing to map yet', 'Places you save show up here as pins. Tap one to read more.']
@@ -291,35 +293,40 @@ async function quick(e, r, patch, thenOpen) {
   await patchRestaurant(r.id, patch);
   if (thenOpen) openDetail(r.id); // straight to rating
 }
-// One tap removes a place. A strip with "Undo" stays for a few seconds; the place is only
-// deleted for good once the strip goes (or the page is closed), so undo brings it back untouched.
-const removing = new Map(); // id -> finish()
+// One tap removes a place. Its card shrinks to a short strip with "Undo", in the same spot, for a
+// few seconds. The place is only deleted for good once the strip closes (or the page is closed),
+// so undo brings it back untouched.
+const removing = new Map(); // id -> { finish, undo }
 function removeRestaurant(r) {
   if (removing.has(r.id)) return;
-  state.restaurants = state.restaurants.filter((x) => x.id !== r.id);
-  const el = h('div', { class: 'job', role: 'status' });
-  const restore = () => {
-    if (!state.restaurants.some((x) => x.id === r.id)) state.restaurants = [...state.restaurants, r];
-    render();
-  };
+  const drop = () => { state.restaurants = state.restaurants.filter((x) => x.id !== r.id); render(); };
   const finish = async (leaving) => {
-    if (!removing.delete(r.id)) return;
-    clearTimeout(timer); el.remove();
+    if (!removing.has(r.id)) return;
+    clearTimeout(timer);
+    if (!leaving) {
+      // Fold the strip away before the list closes up.
+      document.querySelector(`.removed[data-id="${r.id}"]`)?.classList.add('gone');
+      await new Promise((done) => setTimeout(done, 260));
+      if (!removing.has(r.id)) return; // undone while folding
+    }
+    removing.delete(r.id);
+    drop();
     try { await api(`/restaurants/${r.id}`, { method: 'DELETE', keepalive: Boolean(leaving) }); }
-    catch (err) { if (!leaving) { notice(`Couldn't remove ${r.name}: ${err.message}`, false); restore(); } }
+    catch (err) {
+      if (leaving) return;
+      notice(`Couldn't remove ${r.name}: ${err.message}`, false);
+      state.restaurants = [...state.restaurants, r]; render();
+    }
   };
   const timer = setTimeout(finish, 8000);
-  removing.set(r.id, finish);
-  el.append(h('span', {}, `Removed ${r.name}.`),
-    h('button', { class: 'undo', type: 'button', onclick: () => { clearTimeout(timer); removing.delete(r.id); el.remove(); restore(); } }, 'Undo'));
-  // Pinned to the bottom of the screen, so it shows however far down the list you are.
-  let tray = $('undo');
-  if (!tray) { tray = h('div', { id: 'undo', class: 'undo-tray', 'aria-live': 'polite' }); document.body.append(tray); }
-  tray.append(el);
+  removing.set(r.id, { finish, undo: () => { clearTimeout(timer); removing.delete(r.id); render(); } });
   render();
 }
+const removedStrip = (r) => h('li', { class: 'removed', 'data-id': r.id, role: 'status' },
+  h('span', {}, 'Removed ', h('b', {}, r.name)),
+  h('button', { type: 'button', onclick: () => removing.get(r.id)?.undo() }, 'Undo'));
 // Closing or leaving the page finishes any removals still waiting.
-window.addEventListener('pagehide', () => [...removing.values()].forEach((finish) => finish(true)));
+window.addEventListener('pagehide', () => [...removing.values()].forEach((x) => x.finish(true)));
 async function patchRestaurant(id, patch) {
   try {
     const { restaurant } = await api(`/restaurants/${id}`, { method: 'PATCH', body: patch });
@@ -432,6 +439,29 @@ function openSettings() {
       dlg.close(); render();
     } catch (e) { err.textContent = e.message; }
   };
+  // "Look up everything": one AI lookup per place that has never been researched.
+  const lookupAll = h('div', { class: 'lookup-all' });
+  const drawLookup = (asking) => {
+    const mine = state.restaurants.filter((r) => r.status === 'want' || r.status === 'been');
+    const busyNow = mine.filter((r) => r.researching).length;
+    const todo = mine.filter((r) => !r.enriched_at && !r.researching).length;
+    const places = (n) => `${n} place${n === 1 ? '' : 's'}`;
+    const call = async (path) => { err.textContent = ''; try { const out = await api(path, { method: 'POST' }); await load(); drawLookup(); return out; } catch (e) { err.textContent = e.message; return null; } };
+    lookupAll.hidden = !state.bulkLookup || (!busyNow && !todo);
+    if (busyNow) {
+      lookupAll.replaceChildren(h('span', {}, `Looking up ${places(busyNow)} in the background, three at a time. You can close this.`),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => call('/enrich-all/stop') }, 'Stop'));
+    } else if (asking) {
+      const n = Math.min(todo, 200);
+      lookupAll.replaceChildren(h('span', {}, `This runs ${n} AI lookup${n === 1 ? '' : 's'} on your Anthropic credit, one per place${todo > n ? ` (the first ${n} of ${todo}; run it again for the rest)` : ''}.`),
+        h('button', { class: 'btn', type: 'button', onclick: () => call('/enrich-all') }, 'Start'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => drawLookup() }, 'Cancel'));
+    } else {
+      lookupAll.replaceChildren(h('span', {}, `${places(todo)} ${todo === 1 ? 'has' : 'have'} no price, booking or buzz details yet.`),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => drawLookup(true) }, 'Look them all up'));
+    }
+  };
+  drawLookup();
   const bookmarklet = `javascript:location.href='${location.origin}/?url='+encodeURIComponent(location.href)`;
   dlg.replaceChildren(h('form', { method: 'dialog', onsubmit: (e) => {
       e.preventDefault();
@@ -457,6 +487,7 @@ function openSettings() {
     h('details', {}, h('summary', {}, 'Save from anywhere'),
       h('p', { class: 'hint', style: 'margin-top:8px' }, 'Phone: in Instagram or your browser tap Share → Copy link, then paste it into the box at the top. On Android, install this app (browser menu → Add to Home screen) and “Where to Eat” appears in the share menu.'),
       h('p', { class: 'hint' }, 'Computer: bookmark this as a button to save the page you\'re on — ', h('code', {}, bookmarklet))),
+    lookupAll,
     h('p', { class: 'hint' }, state.ai ? 'AI research is on: links are read for you, and price, booking difficulty and buzz are looked up on the web.' : 'AI research is off. Add ANTHROPIC_API_KEY to the .env file and restart to have links read and prices, booking difficulty and trends looked up automatically.'),
     h('p', { class: 'hint' },
       state.email ? `Signed in as ${state.email}. ` : null,
@@ -757,7 +788,7 @@ let lastSeen = '';
 let researchTimer;
 async function load() {
   const data = await api('/state');
-  Object.assign(state, { settings: data.settings, restaurants: data.restaurants.filter((r) => !removing.has(r.id)), ai: data.ai, email: data.email, guest: Boolean(data.guest), importResearch: data.importResearch, mapboxToken: data.mapboxToken || null });
+  Object.assign(state, { settings: data.settings, restaurants: data.restaurants, ai: data.ai, email: data.email, guest: Boolean(data.guest), importResearch: data.importResearch, bulkLookup: Boolean(data.bulkLookup), mapboxToken: data.mapboxToken || null });
   // Skip the redraw when nothing changed, so background checks don't make the list flicker.
   const seen = JSON.stringify([data.settings, data.restaurants, data.ai, data.guest]);
   if (seen !== lastSeen) { lastSeen = seen; render(); }

@@ -68,10 +68,6 @@ h1 { font: 800 1.55rem/1.1 var(--sans); letter-spacing: -0.035em; margin: 0; whi
 .job { display: flex; gap: 10px; align-items: center; font-size: .86rem; font-weight: 500; padding: 9px 12px; border-radius: 12px; background: var(--surface); color: var(--muted); }
 .job.ok { color: var(--good); } .job.bad { color: var(--hot); }
 .job button { margin-left: auto; border: 0; background: none; color: var(--faint); font-size: 1.1rem; line-height: 1; padding: 0 2px; }
-.job button.undo { font-size: .86rem; font-weight: 700; color: var(--brand); padding: 4px 6px; text-decoration: underline; }
-.undo-tray { position: fixed; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 900; display: grid; gap: 6px; justify-items: center; padding: 0 14px; pointer-events: none; }
-.undo-tray .job { pointer-events: auto; width: min(100%, 440px); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0,0,0,.25); }
-.undo-tray .job span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--brand); animation: spin .8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -145,8 +141,21 @@ h1 { font: 800 1.55rem/1.1 var(--sans); letter-spacing: -0.035em; margin: 0; whi
 .picklist input, .check input { margin-top: 3px; accent-color: var(--brand); flex: none; }
 .picklist small { display: block; color: var(--faint); font-weight: 400; }
 
+.lookup-all { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface); font-size: .86rem; }
+.lookup-all span { flex: 1 1 220px; }
+.lookup-all[hidden] { display: none; }
+
 /* The list */
 .list { list-style: none; margin: 0; padding: 0; }
+/* What is left of a card for a few seconds after "Remove": a short strip in the same spot, then it folds away. */
+.removed {
+  display: flex; align-items: center; gap: 12px; margin: 8px 0; padding: 0 8px 0 14px; height: 44px; overflow: hidden;
+  border-radius: 12px; background: var(--tint); color: var(--ink); font-size: .88rem;
+  transition: height .25s ease, margin .25s ease, opacity .2s ease;
+}
+.removed span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.removed button { margin-left: auto; flex: none; border: 0; border-radius: 999px; padding: 6px 14px; background: var(--brand); color: var(--brand-ink); font-size: .82rem; font-weight: 700; }
+.removed.gone { height: 0; margin: 0; opacity: 0; }
 .card {
   display: grid; grid-template-columns: 1fr auto; column-gap: 14px;
   padding: 17px 0 16px; border-bottom: 1px solid var(--line); cursor: pointer;
